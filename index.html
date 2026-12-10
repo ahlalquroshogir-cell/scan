@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0a0e1a">
+<title>Scan Absensi</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  min-height: 100vh;
+  min-height: -webkit-fill-available;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #e8ecf4;
+  background: #0a0e1a;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* ===== BACKGROUND ===== */
+.bg-mesh {
+  position: fixed; inset: 0; z-index: -2;
+  background:
+    radial-gradient(ellipse at 20% 30%, #1a2b5c 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 70%, #3b1a5c 0%, transparent 50%),
+    radial-gradient(ellipse at 50% 50%, #0f1a3a 0%, #050814 100%);
+}
+.bg-blob {
+  position: fixed; border-radius: 50%; filter: blur(70px);
+  opacity: 0.5; z-index: -1; pointer-events: none;
+  animation: blobFloat 22s ease-in-out infinite alternate;
+}
+.bg-blob.b1 { width: 280px; height: 280px; background: #4a90e2; top: -80px; left: -60px; }
+.bg-blob.b2 { width: 260px; height: 260px; background: #e83e8c; bottom: -60px; right: -40px; animation-delay: -7s; }
+.bg-blob.b3 { width: 220px; height: 220px; background: #6f42c1; top: 40%; left: 30%; animation-delay: -14s; }
+@keyframes blobFloat {
+  0%   { transform: translate(0,0) scale(1); }
+  50%  { transform: translate(30px,-20px) scale(1.1); }
+  100% { transform: translate(-20px,30px) scale(0.95); }
+}
+
+/* ===== MOBILE CONTAINER ===== */
+.mobile-container {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 14px 30px;
+  min-height: 100vh;
+}
+
+/* ===== HEADER ===== */
+.app-header {
+  background: linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.04) 100%);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 20px;
+  padding: 18px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.25);
+  position: relative;
+  overflow: hidden;
+}
+.app-header::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 50%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, transparent 100%);
+  pointer-events: none; border-radius: 20px 20px 0 0;
+}
+.app-header h1 {
+  font-size: 18px; font-weight: 800; letter-spacing: 0.3px;
+  background: linear-gradient(135deg, #fff 0%, #a8c5ff 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  display: flex; align-items: center; gap: 8px;
+  position: relative; z-index: 1;
+}
+.app-header .date-info {
+  font-size: 12px; color: rgba(255,255,255,0.7);
+  margin-top: 6px; position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 6px;
+}
+.app-header .date-info .today-badge {
+  background: linear-gradient(135deg, rgba(240,173,78,0.5) 0%, rgba(236,151,31,0.4) 100%);
+  color: #fff; padding: 2px 8px; border-radius: 8px;
+  font-size: 10px; font-weight: 700;
+  border: 1px solid rgba(240,173,78,0.5);
+}
+
+/* ===== SECTION TITLE ===== */
+.section-title {
+  font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.85);
+  margin: 18px 4px 10px; letter-spacing: 0.5px;
+  text-transform: uppercase;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-title .count {
+  background: linear-gradient(135deg, rgba(74,144,226,0.6) 0%, rgba(53,122,184,0.5) 100%);
+  color: #fff; padding: 2px 10px; border-radius: 10px;
+  font-size: 11px; border: 1px solid rgba(255,255,255,0.2);
+}
+
+/* ===== PROGRAM CARD ===== */
+.program-card {
+  background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.03) 100%);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.2);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s;
+}
+.program-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 40%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 100%);
+  pointer-events: none; border-radius: 18px 18px 0 0;
+}
+.program-card.active {
+  border-color: rgba(40,167,69,0.5);
+  border-width: 2px;
+  background: linear-gradient(135deg, rgba(40,167,69,0.15) 0%, rgba(33,136,56,0.08) 100%);
+}
+.program-card.inactive { opacity: 0.6; }
+
+.pc-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 10px; margin-bottom: 12px; position: relative; z-index: 1;
+}
+.pc-name {
+  font-size: 16px; font-weight: 700; color: #fff;
+  flex: 1; line-height: 1.3;
+}
+.pc-status {
+  font-size: 10px; font-weight: 700; padding: 3px 8px;
+  border-radius: 8px; white-space: nowrap;
+  border: 1px solid rgba(255,255,255,0.2);
+  flex-shrink: 0;
+}
+.pc-status.active {
+  background: linear-gradient(135deg, rgba(40,167,69,0.7) 0%, rgba(33,136,56,0.6) 100%);
+  color: #fff;
+}
+.pc-status.inactive {
+  background: rgba(108,117,125,0.4);
+  color: rgba(255,255,255,0.7);
+}
+
+.pc-meta {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-bottom: 14px; position: relative; z-index: 1;
+}
+.pc-meta-item {
+  font-size: 11px; color: rgba(255,255,255,0.75);
+  background: rgba(255,255,255,0.06);
+  padding: 4px 10px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.1);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+
+.pc-scan-btn {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, rgba(111,66,193,0.7) 0%, rgba(90,50,163,0.6) 100%);
+  color: #fff;
+  border: 1px solid rgba(111,66,193,0.5);
+  border-radius: 14px;
+  font-size: 15px; font-weight: 700;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  position: relative; z-index: 1;
+  transition: all 0.2s;
+  box-shadow: 0 4px 16px rgba(111,66,193,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.pc-scan-btn:active { transform: scale(0.97); }
+.pc-scan-btn.active {
+  background: linear-gradient(135deg, rgba(40,167,69,0.75) 0%, rgba(33,136,56,0.65) 100%);
+  border-color: rgba(40,167,69,0.5);
+  box-shadow: 0 4px 16px rgba(40,167,69,0.4), inset 0 1px 0 rgba(255,255,255,0.25);
+}
+.pc-scan-btn:disabled {
+  background: rgba(108,117,125,0.3);
+  cursor: not-allowed; opacity: 0.6;
+  border-color: rgba(255,255,255,0.1);
+}
+
+/* ===== EMPTY STATE ===== */
+.empty-state {
+  text-align: center; padding: 40px 20px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+.empty-state .icon { font-size: 56px; opacity: 0.4; margin-bottom: 12px; }
+.empty-state h3 { color: rgba(255,255,255,0.85); margin-bottom: 8px; font-size: 16px; }
+.empty-state p { color: rgba(255,255,255,0.55); font-size: 13px; line-height: 1.5; }
+
+/* ===== SCAN MODAL (FULLSCREEN) ===== */
+.scan-overlay {
+  position: fixed; inset: 0;
+  background: rgba(5,8,20,0.95);
+  backdrop-filter: blur(16px);
+  z-index: 1000;
+  display: flex; flex-direction: column;
+  opacity: 0; visibility: hidden;
+  transition: opacity 0.3s, visibility 0.3s;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.scan-overlay.show { opacity: 1; visibility: visible; }
+
+.scan-top-bar {
+  padding: 14px 16px;
+  display: flex; justify-content: space-between; align-items: center;
+  background: linear-gradient(135deg, rgba(111,66,193,0.4) 0%, rgba(90,50,163,0.3) 100%);
+  border-bottom: 1px solid rgba(255,255,255,0.15);
+  flex-shrink: 0;
+}
+.scan-top-bar h3 {
+  font-size: 15px; color: #fff; font-weight: 700;
+  display: flex; align-items: center; gap: 8px;
+}
+.scan-close-btn {
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #fff;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 18px;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(8px);
+}
+.scan-close-btn:active { background: rgba(255,255,255,0.25); }
+
+.scan-info {
+  padding: 10px 16px;
+  background: rgba(255,255,255,0.04);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  font-size: 12px; color: rgba(255,255,255,0.7);
+  display: flex; justify-content: space-between; align-items: center;
+  flex-shrink: 0;
+}
+.scan-info .hadir-count {
+  background: linear-gradient(135deg, rgba(40,167,69,0.7) 0%, rgba(33,136,56,0.6) 100%);
+  color: #fff; padding: 3px 10px; border-radius: 10px;
+  font-size: 11px; font-weight: 700;
+  border: 1px solid rgba(40,167,69,0.5);
+}
+
+.scan-body {
+  flex: 1; overflow-y: auto;
+  display: flex; flex-direction: column;
+  -webkit-overflow-scrolling: touch;
+}
+
+#qr-reader {
+  width: 100%;
+  flex-shrink: 0;
+  background: #000;
+}
+#qr-reader video { border-radius: 0 !important; }
+#qr-reader img[alt="Info icon"] { display: none !important; }
+#qr-reader__dashboard { padding: 10px !important; }
+#qr-reader__dashboard button {
+  background: linear-gradient(135deg, rgba(111,66,193,0.7) 0%, rgba(90,50,163,0.6) 100%) !important;
+  color: #fff !important; border: 1px solid rgba(111,66,193,0.5) !important;
+  padding: 10px 16px !important; border-radius: 10px !important;
+  font-weight: 600 !important; font-size: 13px !important;
+  margin: 4px !important;
+}
+#qr-reader__dashboard select, #qr-reader__dashboard span {
+  color: #fff !important; font-size: 12px !important;
+}
+
+.hadir-section {
+  flex: 1; padding: 14px;
+  background: rgba(255,255,255,0.02);
+}
+.hadir-section-title {
+  font-size: 12px; font-weight: 700; color: rgba(255,255,255,0.8);
+  text-transform: uppercase; letter-spacing: 0.5px;
+  margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+
+.hadir-list {
+  display: flex; flex-direction: column; gap: 8px;
+}
+.hadir-item {
+  background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 100%);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px;
+  animation: slideIn 0.3s ease;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.hadir-info { flex: 1; min-width: 0; }
+.hadir-nama {
+  font-size: 14px; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; gap: 6px;
+}
+.hadir-meta {
+  font-size: 11px; color: rgba(255,255,255,0.6);
+  margin-top: 2px;
+}
+.hadir-time {
+  font-size: 12px; color: #a8f0b8; font-weight: 700;
+  flex-shrink: 0;
+  background: rgba(40,167,69,0.15);
+  padding: 4px 10px; border-radius: 8px;
+  border: 1px solid rgba(40,167,69,0.3);
+}
+.hadir-empty {
+  text-align: center; padding: 30px 16px;
+  color: rgba(255,255,255,0.5);
+  font-style: italic; font-size: 13px;
+  background: rgba(255,255,255,0.03);
+  border: 1px dashed rgba(255,255,255,0.15);
+  border-radius: 12px;
+}
+
+.status-badge {
+  font-size: 10px; font-weight: 700; padding: 2px 7px;
+  border-radius: 6px; white-space: nowrap;
+}
+.status-badge.telat { background: rgba(240,173,78,0.25); color: #ffd89a; border: 1px solid rgba(240,173,78,0.4); }
+.status-badge.awal { background: rgba(23,162,184,0.25); color: #9ae8f0; border: 1px solid rgba(23,162,184,0.4); }
+.status-badge.lambat { background: rgba(217,83,79,0.25); color: #ff9a97; border: 1px solid rgba(217,83,79,0.4); }
+
+/* ===== TOAST ===== */
+.toast {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 16px);
+  left: 50%; transform: translateX(-50%);
+  background: linear-gradient(135deg, rgba(40,167,69,0.95) 0%, rgba(33,136,56,0.9) 100%);
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+  z-index: 6000;
+  display: none;
+  max-width: calc(100% - 32px);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.25);
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div class="bg-mesh"></div>
+<div class="bg-blob b1"></div>
+<div class="bg-blob b2"></div>
+<div class="bg-blob b3"></div>
+
+<div class="mobile-container">
+  <div class="app-header">
+    <h1>📷 Scan Absensi</h1>
+    <div class="date-info">
+      <span id="todayDate">-</span>
+      <span class="today-badge" id="todayHari">-</span>
+    </div>
+  </div>
+
+  <div id="programContainer"></div>
+</div>
+
+<!-- SCAN OVERLAY -->
+<div class="scan-overlay" id="scanOverlay">
+  <div class="scan-top-bar">
+    <h3>📷 <span id="scanTitle">Scan QR</span></h3>
+    <button type="button" class="scan-close-btn" onclick="closeScan()">✕</button>
+  </div>
+  <div class="scan-info">
+    <span id="scanProgramInfo">-</span>
+    <span class="hadir-count">Hadir: <b id="hadirCount">0</b></span>
+  </div>
+  <div class="scan-body">
+    <div id="qr-reader"></div>
+    <div class="hadir-section">
+      <div class="hadir-section-title">✅ Daftar Hadir</div>
+      <div class="hadir-list" id="hadirList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== FIREBASE =====
+const firebaseConfig = {
+  apiKey: "AIzaSyC2GbrO1vcURAHkHVTtjrRtjWODTZUNFjk",
+  authDomain: "rekap-7b19b.firebaseapp.com",
+  projectId: "rekap-7b19b",
+  storageBucket: "rekap-7b19b.firebasestorage.app",
+  messagingSenderId: "456684750167",
+  appId: "1:456684750167:web:789e0aa2bc29e5b7026a12",
+  measurementId: "G-6T0N37C8FT"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ===== STATE =====
+let dataList = [], absensiProgramList = [], absensiList = [];
+let counterUser = 1, counterAbsensiProgram = 1, counterAbsensi = 1, counterPerolehan = 1;
+let currentScanAbsensiId = null, html5QrCode = null;
+let lastScan = { text: '', time: 0 };
+
+const HARI_MAP = {0:'Minggu',1:'Senin',2:'Selasa',3:'Rabu',4:'Kamis',5:'Jumat',6:'Sabtu'};
+
+// ===== UTIL =====
+function getLocalDateStr(date) {
+  date = date || new Date();
+  return date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+}
+function parseLocalDate(str) {
+  if (!str) return new Date();
+  const p = str.split('-');
+  return new Date(parseInt(p[0]), parseInt(p[1])-1, parseInt(p[2]));
+}
+function getTodayStr() { return getLocalDateStr(new Date()); }
+function getTodayHari() { return HARI_MAP[new Date().getDay()]; }
+function formatTanggal(tgl) {
+  if (!tgl) return '-';
+  return parseLocalDate(tgl).toLocaleDateString('id-ID',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+function parseTime(t) {
+  if (!t) return 0;
+  const p = t.split(' ')[0].split(':');
+  return parseInt(p[0])*60 + parseInt(p[1]||0);
+}
+function esc(s) {
+  return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function showToast(msg, color) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = color
+    ? `linear-gradient(135deg, ${color}ee 0%, ${color}dd 100%)`
+    : 'linear-gradient(135deg, rgba(40,167,69,0.95) 0%, rgba(33,136,56,0.9) 100%)';
+  t.style.display = 'block';
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.style.display = 'none', 3000);
+}
+function findByKode(kode) {
+  const k = String(kode||'').trim().toLowerCase();
+  return dataList.find(d => String(d.kodeAkses||'').trim().toLowerCase() === k);
+}
+function nextAbsensiId() { return 'ENT-' + String(counterAbsensi).padStart(4,'0'); }
+
+// ===== FIREBASE =====
+async function saveData() {
+  try {
+    await db.collection('app_state').doc('main_data').set({
+      dataList, absensiProgramList, absensiList,
+      counters: { user: counterUser, program: counterAbsensiProgram, absensi: counterAbsensi, perolehan: counterPerolehan },
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch(e) {
+    console.error('Save error:', e);
+    showToast('❌ Gagal menyimpan', '#d9534f');
+  }
+}
+function loadData() {
+  db.collection('app_state').doc('main_data').onSnapshot(doc => {
+    if (doc.exists) {
+      const d = doc.data();
+      dataList = d.dataList || [];
+      absensiProgramList = d.absensiProgramList || [];
+      absensiList = d.absensiList || [];
+      if (d.counters) {
+        counterUser = d.counters.user || 1;
+        counterAbsensiProgram = d.counters.program || 1;
+        counterAbsensi = d.counters.absensi || 1;
+        counterPerolehan = d.counters.perolehan || 1;
+      }
+      syncEntri();
+      renderProgramList();
+      if (currentScanAbsensiId) renderHadirList();
+    }
+  }, err => {
+    console.error(err);
+    showToast('❌ Koneksi DB terputus', '#d9534f');
+  });
+}
+
+// ===== SYNC ENTRI =====
+function syncEntri() {
+  const todayStr = getTodayStr();
+  const todayDate = parseLocalDate(todayStr);
+  let needsSave = false;
+  absensiProgramList.forEach(p => {
+    const mulaiStr = p.tanggalDibuat || todayStr;
+    const mulaiDate = parseLocalDate(mulaiStr);
+    for (let d = new Date(mulaiDate.getTime()); d <= todayDate; d.setDate(d.getDate()+1)) {
+      const hari = HARI_MAP[d.getDay()];
+      if (!p.hariWajib.includes(hari)) continue;
+      const tglStr = getLocalDateStr(d);
+      if (absensiList.some(a => a.absensiProgramId === p.id && a.tanggal === tglStr)) continue;
+      absensiList.push({
+        id: nextAbsensiId(),
+        absensiProgramId: p.id,
+        namaKegiatan: p.nama + ' - ' + tglStr,
+        tanggal: tglStr,
+        jadwal: hari,
+        peserta: p.peserta.slice(),
+        hadir: [],
+        waktuMulai: p.waktuMulai || '00:00',
+        waktuSelesai: p.waktuSelesai || '23:59',
+        telatAktif: p.telatAktif,
+        telatDari: p.telatDari,
+        telatSampai: p.telatSampai
+      });
+      counterAbsensi++;
+      needsSave = true;
+    }
+  });
+  if (needsSave) saveData();
+}
+function getEntriToday(programId) {
+  const today = getTodayStr();
+  return absensiList.find(a => a.absensiProgramId === programId && a.tanggal === today);
+}
+
+// ===== RENDER PROGRAM LIST =====
+function renderProgramList() {
+  const container = document.getElementById('programContainer');
+  const todayHari = getTodayHari();
+
+  document.getElementById('todayDate').textContent = formatTanggal(getTodayStr());
+  document.getElementById('todayHari').textContent = todayHari;
+
+  if (!absensiProgramList.length) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">📋</div><h3>Belum Ada Program</h3><p>Program absensi akan muncul di sini setelah dibuat oleh admin.</p></div>';
+    return;
+  }
+
+  const active = absensiProgramList.filter(p => p.hariWajib.includes(todayHari));
+  const inactive = absensiProgramList.filter(p => !p.hariWajib.includes(todayHari));
+
+  // Sort by waktuMulai
+  const sortByTime = (a,b) => parseTime(a.waktuMulai||'00:00') - parseTime(b.waktuMulai||'00:00');
+  active.sort(sortByTime);
+  inactive.sort(sortByTime);
+
+  let html = '';
+
+  if (active.length > 0) {
+    html += '<div class="section-title">🟢 Aktif Hari Ini <span class="count">' + active.length + '</span></div>';
+    html += active.map(p => renderCard(p, true)).join('');
+  }
+
+  if (inactive.length > 0) {
+    html += '<div class="section-title">⚪ Tidak Aktif Hari Ini <span class="count">' + inactive.length + '</span></div>';
+    html += inactive.map(p => renderCard(p, false)).join('');
+  }
+
+  if (!active.length && !inactive.length) {
+    html = '<div class="empty-state"><div class="icon">📅</div><h3>Tidak Ada Jadwal</h3><p>Tidak ada program absensi untuk hari ini.</p></div>';
+  }
+
+  container.innerHTML = html;
+}
+
+function renderCard(p, isActive) {
+  const waktuMulai = p.waktuMulai || '00:00';
+  const waktuSelesai = p.waktuSelesai || '23:59';
+  const pesertaCount = (p.peserta || []).length;
+  const entri = isActive ? getEntriToday(p.id) : null;
+  const hadirCount = entri ? (entri.hadir || []).length : 0;
+
+  return `
+    <div class="program-card ${isActive ? 'active' : 'inactive'}">
+      <div class="pc-header">
+        <div class="pc-name">${esc(p.nama)}</div>
+        <div class="pc-status ${isActive ? 'active' : 'inactive'}">${isActive ? '● AKTIF' : '○ NONAKTIF'}</div>
+      </div>
+      <div class="pc-meta">
+        <div class="pc-meta-item">⏰ ${waktuMulai} - ${waktuSelesai}</div>
+        <div class="pc-meta-item">👥 ${pesertaCount} peserta</div>
+        ${entri ? `<div class="pc-meta-item">✅ ${hadirCount} hadir</div>` : ''}
+      </div>
+      <button class="pc-scan-btn ${isActive ? 'active' : ''}" ${isActive ? '' : 'disabled'} onclick="startScan('${p.id}')">
+        ${isActive ? '📷 Mulai Scan' : '🔒 Tidak Aktif Hari Ini'}
+      </button>
+    </div>
+  `;
+}
+
+// ===== SCAN =====
+function startScan(programId) {
+  const program = absensiProgramList.find(p => p.id === programId);
+  if (!program) { showToast('❌ Program tidak ditemukan', '#d9534f'); return; }
+  syncEntri();
+  const entri = getEntriToday(programId);
+  if (!entri) { showToast('❌ Entri hari ini belum tersedia', '#f0ad4e'); return; }
+  currentScanAbsensiId = entri.id;
+  document.getElementById('scanTitle').textContent = program.nama;
+  document.getElementById('scanProgramInfo').textContent = `⏰ ${program.waktuMulai||'00:00'} - ${program.waktuSelesai||'23:59'}`;
+  renderHadirList();
+  document.getElementById('scanOverlay').classList.add('show');
+  document.body.style.overflow = 'hidden';
+  setTimeout(startScanner, 400);
+}
+
+function closeScan() {
+  stopScanner();
+  document.getElementById('scanOverlay').classList.remove('show');
+  document.body.style.overflow = '';
+  currentScanAbsensiId = null;
+  renderProgramList();
+}
+
+function startScanner() {
+  if (html5QrCode) return;
+  try {
+    html5QrCode = new Html5Qrcode('qr-reader');
+    html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      onScanSuccess,
+      () => {}
+    ).catch(err => {
+      showToast('❌ Gagal akses kamera: ' + err, '#d9534f');
+    });
+  } catch(e) {
+    showToast('❌ Error scanner', '#d9534f');
+  }
+}
+
+function stopScanner() {
+  if (!html5QrCode) return;
+  const inst = html5QrCode;
+  html5QrCode = null;
+  inst.stop().then(() => inst.clear()).catch(() => {});
+}
+
+function onScanSuccess(text) {
+  if (text === lastScan.text && Date.now() - lastScan.time < 2500) return;
+  lastScan = { text, time: Date.now() };
+
+  if (!text.startsWith('ACCESS:')) {
+    showToast('❌ QR Tidak Valid', '#d9534f');
+    return;
+  }
+  const kode = text.replace('ACCESS:','');
+  const user = findByKode(kode);
+  if (!user) {
+    showToast('❌ Kode tidak terdaftar', '#d9534f');
+    return;
+  }
+  const entri = absensiList.find(a => a.id === currentScanAbsensiId);
+  if (!entri) return;
+  if (!entri.peserta.includes(user.id)) {
+    showToast('❌ ' + user.nama + ' bukan peserta', '#d9534f');
+    return;
+  }
+  if (!entri.hadir) entri.hadir = [];
+  const already = entri.hadir.some(h => h.id === user.id);
+  if (already) {
+    entri.hadir = entri.hadir.filter(h => h.id !== user.id);
+  }
+  const waktu = new Date().toLocaleTimeString('id-ID');
+  const status = getStatusKehadiran(waktu, entri);
+  entri.hadir.push({ id: user.id, waktu, status, manual: false });
+  saveData();
+
+  if (already) showToast('ℹ️ ' + user.nama + ' sudah scan', '#f0ad4e');
+  else if (status === 'Hadir') showToast('✅ ' + user.nama + ' Hadir');
+  else if (status === 'Telat') showToast('⚠️ ' + user.nama + ' Telat', '#f0ad4e');
+  else if (status === 'Terlalu Awal') showToast('⏳ ' + user.nama + ' terlalu awal', '#17a2b8');
+  else if (status === 'Terlambat') showToast('❌ ' + user.nama + ' diluar waktu', '#d9534f');
+  else showToast('✅ ' + user.nama);
+
+  renderHadirList();
+}
+
+function getStatusKehadiran(scanTime, absensi) {
+  const scan = parseTime(scanTime);
+  const mulai = parseTime(absensi.waktuMulai);
+  const selesai = parseTime(absensi.waktuSelesai);
+  if (scan < mulai) return 'Terlalu Awal';
+  if (scan > selesai) return 'Terlambat';
+  if (absensi.telatAktif && absensi.telatSampai) {
+    if (scan > parseTime(absensi.telatSampai)) return 'Telat';
+  }
+  return 'Hadir';
+}
+
+function renderHadirList() {
+  const entri = absensiList.find(a => a.id === currentScanAbsensiId);
+  const list = document.getElementById('hadirList');
+  const cnt = document.getElementById('hadirCount');
+  if (!entri || !(entri.hadir||[]).length) {
+    list.innerHTML = '<div class="hadir-empty">Belum ada yang scan. Arahkan kamera ke QR peserta.</div>';
+    cnt.textContent = '0';
+    return;
+  }
+  cnt.textContent = entri.hadir.length;
+  list.innerHTML = entri.hadir.slice().reverse().map(h => {
+    const u = dataList.find(x => x.id === h.id);
+    if (!u) return '';
+    let badge = '';
+    if (h.status === 'Telat') badge = '<span class="status-badge telat">⚠ Telat</span>';
+    else if (h.status === 'Terlalu Awal') badge = '<span class="status-badge awal">⏳ Awal</span>';
+    else if (h.status === 'Terlambat') badge = '<span class="status-badge lambat">❌ Lambat</span>';
+    return `<div class="hadir-item">
+      <div class="hadir-info">
+        <div class="hadir-nama">${esc(u.nama)} ${badge}</div>
+        <div class="hadir-meta">${esc(u.jenjang||'-')}</div>
+      </div>
+      <div class="hadir-time">⏰ ${esc(h.waktu)}</div>
+    </div>`;
+  }).join('');
+}
+
+// ===== INIT =====
+document.getElementById('todayDate').textContent = formatTanggal(getTodayStr());
+document.getElementById('todayHari').textContent = getTodayHari();
+loadData();
+</script>
+</body>
+</html>
